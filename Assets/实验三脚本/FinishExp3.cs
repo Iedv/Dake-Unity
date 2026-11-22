@@ -28,7 +28,7 @@ public class FinishExp3 : MonoBehaviour
         if (userAnswer == GlobalState.answerOfLab3)
         {
             // 答案正确
-            feedbackText.text = "回答正确！";
+            feedbackText.text = "\u56DE\u7B54\u6B63\u786E\u3002\u5DF2\u5B8C\u6210\u672C\u6B21\u6838\u5BF9\u3002";
             feedbackPanel.SetActive(true);
 
             // 发送POST请求记录实验结束时间
@@ -37,7 +37,7 @@ public class FinishExp3 : MonoBehaviour
         else
         {
             // 答案错误
-            feedbackText.text = "回答错误，再想想吧";
+            feedbackText.text = "\u56DE\u7B54\u6709\u8BEF\u3002\u8BF7\u6838\u5BF9\u76EE\u6807\u5458\u5DE5\u53CA\u5BF9\u5E94\u8BC4\u7EA7\u3002";
             feedbackPanel.SetActive(true);
             StartCoroutine(SendError());
         }

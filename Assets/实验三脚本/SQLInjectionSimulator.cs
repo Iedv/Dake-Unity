@@ -1,145 +1,75 @@
-using UnityEngine;
-using UnityEngine.UI;
-using System.Text.RegularExpressions;
-using UnityEngine.Networking;
+using System;
 using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Networking;
+using UnityEngine.UI;
+
 public class SQLInjectionSimulator : MonoBehaviour
 {
     public InputField inputField;
     public Button queryButton;
     public Text resultText;
 
-    // Ä£ÄâµÄÊı¾İ¿âÊı¾İ
-    private string[,] database = new string[5, 2]
-    {
-        { "Ô±¹¤¼×", "D" },
-        { "Ô±¹¤ÒÒ", "A" },
-        { "Ô±¹¤±û", "B" },
-        { "Ô±¹¤¶¡", "C" },
-        { "Ô±¹¤Îì", "B" }
-    };
+    internal event Action<IReadOnlyList<(string Employee, string Rating)>, string> QueryCompleted;
+    internal event Action DataReset;
+    private readonly Exp3SqlSandbox sandbox = new Exp3SqlSandbox();
+    public int AchievementCount => sandbox.AchievementCount;
+    public string LastQuery { get; private set; }
 
-    // Ô±¹¤¼×µÄ¹Ì¶¨ÃØÔ¿
-    private string employeeAKey = "10q174bw";
-
-    void Start()
+    private void Start()
     {
+        inputField.contentType = InputField.ContentType.Standard;
+        inputField.characterLimit = 4096;
+        resultText.supportRichText = false;
         queryButton.onClick.AddListener(OnQueryButtonClicked);
     }
 
-    void OnQueryButtonClicked()
+    private void OnDestroy()
     {
-        string input = inputField.text;
-
-        // Ä£ÄâSQL²éÑ¯
-        string query = $"select user,grade from grades where code='{input}'";
-
-        // ¼ì²âÊÇ·ñÊÇSQL×¢Èë¹¥»÷
-        if (IsSQLInjection(input))
-        {
-            // Èç¹ûÊÇSQL×¢Èë¹¥»÷£¬ÏÔÊ¾ËùÓĞÔ±¹¤µÄĞÅÏ¢
-            StartCoroutine(SendStepTime("Ä£Äâsql×¢Èë¹¥»÷", "sql injection"));
-            DisplayAllEmployees();
-        }
-        else if (input == employeeAKey)
-        {
-            // Èç¹ûÊÇÔ±¹¤¼×µÄÃØÔ¿£¬ÏÔÊ¾Ô±¹¤¼×µÄĞÅÏ¢
-            DisplayEmployee("Ô±¹¤¼×");
-        }
-        else
-        {
-            // ·ñÔòÏÔÊ¾´íÎóĞÅÏ¢
-            resultText.text = "ÃØÔ¿ÊäÈë´íÎó";
-        }
+        queryButton.onClick.RemoveListener(OnQueryButtonClicked);
     }
 
-    bool IsSQLInjection(string input)
+    private void OnQueryButtonClicked()
     {
-        // ¼ì²âÊäÈëÊÇ·ñ°üº¬SQL×¢ÈëµÄÌØÕ÷
-        // ¹æÔò1: ¼ì²â ' OR '1'='1 »ò ' OR '2'='2 µÈ
-        bool rule1 = Regex.IsMatch(input, @"'\s*or\s*'1'='1") || Regex.IsMatch(input, @"'\s*or\s*'2'='2");
-
-        // ¹æÔò2: ¼ì²â ' OR 'a'='a »ò ' OR 'b'='b µÈ
-        bool rule2 = Regex.IsMatch(input, @"'\s*or\s*'[a-zA-Z]'='[a-zA-Z]");
-
-        // ¹æÔò3: ¼ì²â '; DROP TABLE grades; -- µÈ
-        bool rule3 = Regex.IsMatch(input, @"';\s*DROP\s*TABLE\s*grades\s*;");
-
-        // ¹æÔò4: ¼ì²â ' UNION SELECT user, grade FROM grades --
-        bool rule4 = Regex.IsMatch(input, @"'\s*UNION\s*SELECT\s*user,\s*grade\s*FROM\s*grades\s*--");
-
-        // ¹æÔò5: ¼ì²â ' OR '1 »ò ' OR 'a
-        bool rule5 = Regex.IsMatch(input, @"'\s*or\s*'[0-9a-zA-Z]");
-
-        // ¹æÔò6: ¼ì²â ' OR 1=1 -- »ò ' OR 2=2 --
-        bool rule6 = Regex.IsMatch(input, @"'\s*or\s*\d+\s*=\s*\d+\s*--");
-
-        // ¹æÔò7: ¼ì²â ' OR '1'='1' --
-        bool rule7 = Regex.IsMatch(input, @"'\s*or\s*'1'='1'\s*--");
-
-        // Èç¹ûÂú×ãÈÎÒâÒ»Ìõ¹æÔò£¬ÔòÈÏÎªÊÇSQL×¢Èë¹¥»÷
-        return rule1 || rule2 || rule3 || rule4 || rule5 || rule6 || rule7;
+        LastQuery = Exp3SqlSandbox.BuildQuery(inputField.text);
+        Exp3SqlSandbox.Result result = sandbox.Execute(LastQuery);
+        resultText.text = result.Message;
+        QueryCompleted?.Invoke(result.Rows, result.Message);
+        if (result.Success && (result.Rows.Count > 1 || result.DataChanged))
+            StartCoroutine(SendStepTime());
     }
 
-    void DisplayAllEmployees()
+    public void ResetData()
     {
-        string result = "";
-        for (int i = 0; i < database.GetLength(0); i++)
-        {
-            result += $"{database[i, 0]} {database[i, 1]}\n";
-        }
-        resultText.text = result;
+        sandbox.Reset();
+        inputField.text = string.Empty;
+        LastQuery = string.Empty;
+        DataReset?.Invoke();
+        const string message = "å·²æ¢å¤åˆå§‹çš„ 5 æ¡è®°å½•ä¸ grades è¡¨ã€‚å·²è§£é”çš„æˆå°±ä¿ç•™ï¼Œå¯é‡æ–°æŸ¥è¯¢ã€‚";
+        resultText.text = message;
+        QueryCompleted?.Invoke(new List<(string Employee, string Rating)>(), message);
     }
 
-    void DisplayEmployee(string employeeName)
+    [Serializable]
+    private sealed class StepRecord
     {
-        // ²éÕÒ¶ÔÓ¦Ô±¹¤µÄĞÅÏ¢
-        for (int i = 0; i < database.GetLength(0); i++)
-        {
-            if (database[i, 0] == employeeName)
-            {
-                resultText.text = $"{database[i, 0]} {database[i, 1]}";
-                return;
-            }
-        }
-        resultText.text = "Ô±¹¤ĞÅÏ¢Î´ÕÒµ½";
+        public string username;
+        public string experimentId = "æ¨¡æ‹Ÿsqlæ³¨å…¥æ”»å‡»";
+        public string stepName = "sql injection";
     }
 
-    private IEnumerator SendStepTime(string experimentId, string stepName)
+    private IEnumerator SendStepTime()
     {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentId\":\"" + experimentId + "\",\"stepName\":\"" + stepName + "\"}";
-        Debug.Log("Sending JSON: " + jsonData);
-
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/record-step-time", "POST"))
+        string json = JsonUtility.ToJson(new StepRecord { username = GlobalState.CurrentUsername });
+        using (var request = new UnityWebRequest("http://localhost:8081/api/record-step-time", "POST"))
         {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
+            request.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(json));
             request.downloadHandler = new DownloadHandlerBuffer();
             request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
             yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
-            {
-                Debug.LogError("Error: " + request.error);
-            }
-            else
-            {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
-            }
+            if (request.result != UnityWebRequest.Result.Success)
+                Debug.LogWarning("å®éªŒæ­¥éª¤è®°å½•æœªå‘é€æˆåŠŸï¼š" + request.error);
         }
-    }
-
-    [System.Serializable]
-    private class Response
-    {
-        public string status;
-        public string message;
     }
 }
