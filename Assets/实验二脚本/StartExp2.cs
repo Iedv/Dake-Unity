@@ -1,76 +1,41 @@
-using UnityEngine;
-using UnityEngine.Networking;
+ï»¿using UnityEngine;
 using UnityEngine.UI;
-using System.Collections;
 
 public class StartExp2 : MonoBehaviour
 {
-    public GameObject scenePanel; // ³¡¾°Panel
-    public Button startExperimentButton; // ¿ªÊ¼ÊµÑé°´Å¥
-    public GameObject[] gameObjectsToShow; // ĞèÒªÏÔÊ¾µÄÓÎÏ·ÎïÌåÊı×é
+    public GameObject scenePanel;
+    public Button startExperimentButton;
+    public GameObject[] gameObjectsToShow;
+    [SerializeField] private string apiBaseUrl = "http://localhost:8081";
+
+    private void Awake()
+    {
+        Exp2Session.Reset(null);
+        Exp2Api.BaseUrl = apiBaseUrl;
+    }
 
     private void Start()
     {
-        // ³õÊ¼»¯Ê±Òş²ØËùÓĞĞèÒªÏÔÊ¾µÄÓÎÏ·ÎïÌå
-        foreach (var obj in gameObjectsToShow)
-        {
-            obj.SetActive(false);
-        }
-
-        // °ó¶¨°´Å¥µã»÷ÊÂ¼ş
+        foreach (var obj in gameObjectsToShow) obj.SetActive(false);
         startExperimentButton.onClick.AddListener(OnStartExperimentButtonClicked);
     }
 
     private void OnStartExperimentButtonClicked()
     {
-        // Òş²Ø³¡¾°Panel
-        scenePanel.SetActive(false);
-
-        // ÏÔÊ¾ÓÎÏ·ÎïÌåÊı×éÖĞµÄÓÎÏ·ÎïÌå
-        foreach (var obj in gameObjectsToShow)
+        Exp2Session.EnsureUser(GlobalState.CurrentUsername);
+        if (Exp2Session.IsSaving) { Exp2Api.ShowPrompt("æ­£åœ¨ä¿å­˜ï¼Œè¯·ç¨å€™ã€‚"); return; }
+        startExperimentButton.interactable = false;
+        StartCoroutine(Exp2Api.Post("record-experiment-time", "startTime", null, response =>
         {
-            obj.SetActive(true);
-        }
-
-        // ·¢ËÍPOSTÇëÇó¼ÇÂ¼ÊµÑé¿ªÊ¼Ê±¼ä
-        StartCoroutine(SendExperimentStartTime());
-    }
-
-    private IEnumerator SendExperimentStartTime()
-    {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"¼ì²â¶Ë¿ÚÉ¨Ãè¹¥»÷\",\"timeType\":\"startTime\"}";
-        Debug.Log("Sending JSON: " + jsonData);
-
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/record-experiment-time", "POST"))
-        {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
-            yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
-            {
-                Debug.LogError("Error: " + request.error);
-            }
-            else
-            {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
-            }
-        }
-    }
-
-    [System.Serializable]
-    private class Response
-    {
-        public string status;
-        public string message;
+            startExperimentButton.interactable = true;
+            if (!response.Succeeded) { Exp2Api.ShowPrompt(response.message); return; }
+            Exp2Session.ConfirmStart(response.experimentState);
+            scenePanel.SetActive(false);
+            foreach (var obj in gameObjectsToShow) obj.SetActive(true);
+            var console = FindObjectOfType<SnortDetectionConsoleController>();
+            if (console != null) console.ShowRules();
+            if (Exp2Session.Completed)
+                Exp2Api.ShowPrompt("æœ¬å®éªŒå·²æœ‰å®Œæˆè®°å½•ï¼Œå¯ä»¥ç»§ç»­æŸ¥çœ‹è§„åˆ™å’Œæ¨¡æ‹Ÿç»“æœï¼›ä¸ä¼šé‡å¤è®¡åˆ†ã€‚");
+        }));
     }
 }

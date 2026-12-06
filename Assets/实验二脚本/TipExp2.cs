@@ -1,66 +1,29 @@
-using UnityEngine;
-using UnityEngine.Networking;
+ï»¿using UnityEngine;
 using UnityEngine.UI;
-using System.Collections;
 
 public class TipExp2 : MonoBehaviour
 {
-    public Button hintButton; // ÌáÊ¾°´Å¥
-    public GameObject hintPanel; // ÌáÊ¾Panel
+    public Button hintButton;
+    public GameObject hintPanel;
 
     private void Start()
     {
-        // °ó¶¨ÌáÊ¾°´Å¥µÄµã»÷ÊÂ¼ş
         hintButton.onClick.AddListener(OnHintButtonClicked);
-
-        // ³õÊ¼»¯Ê±Òş²ØÌáÊ¾Panel
         hintPanel.SetActive(false);
     }
 
     private void OnHintButtonClicked()
     {
-        // ÏÔÊ¾ÌáÊ¾Panel
-        hintPanel.SetActive(true);
-
-        // ·¢ËÍPOSTÇëÇó¼ÇÂ¼ÌáÊ¾µã»÷Ê±¼ä
-        StartCoroutine(SendHintClickTime());
-    }
-
-    private IEnumerator SendHintClickTime()
-    {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"¼ì²â¶Ë¿ÚÉ¨Ãè¹¥»÷\",\"timeType\":\"hintClickTime\"}";
-        Debug.Log("Sending JSON: " + jsonData);
-
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/record-experiment-time", "POST"))
+        Exp2Session.EnsureUser(GlobalState.CurrentUsername);
+        if (Exp2Session.IsSaving) { Exp2Api.ShowPrompt("æ­£åœ¨ä¿å­˜ï¼Œè¯·ç¨å€™ã€‚"); return; }
+        if (!Exp2Session.Started) { Exp2Api.ShowPrompt("è¯·å…ˆè¿›å…¥æ“ä½œé¡µé¢å¹¶å¼€å§‹å®éªŒã€‚"); return; }
+        if (Exp2Session.Completed) { hintPanel.SetActive(true); return; }
+        hintButton.interactable = false;
+        StartCoroutine(Exp2Api.Post("record-experiment-time", "hintClickTime", null, response =>
         {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
-            yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
-            {
-                Debug.LogError("Error: " + request.error);
-            }
-            else
-            {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
-            }
-        }
-    }
-
-    [System.Serializable]
-    private class Response
-    {
-        public string status;
-        public string message;
+            hintButton.interactable = true;
+            if (response.Succeeded) hintPanel.SetActive(true);
+            else Exp2Api.ShowPrompt("æç¤ºè®°å½•æœªä¿å­˜ã€‚" + response.message + "\nè¯·å†æ¬¡ç‚¹å‡»æç¤ºæŒ‰é’®é‡è¯•ã€‚");
+        }));
     }
 }
