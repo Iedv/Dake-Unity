@@ -1,114 +1,58 @@
-using UnityEngine;
-using UnityEngine.Networking;
+ï»¿using UnityEngine;
 using UnityEngine.UI;
-using System.Collections;
 
 public class FinishExp2 : MonoBehaviour
 {
-    public InputField answerInputField; // ÎÄ±¾ÊäÈë¿ò£¬ÓÃÓÚÌá½»´ğ°¸
-    public Button submitButton; // Ìá½»°´Å¥
-    public GameObject feedbackPanel; // Ìá½»·´À¡Panel
-    public Text feedbackText; // ·´À¡PanelÉÏµÄÎÄ±¾¿ò
+    public InputField answerInputField;
+    public Button submitButton;
+    public GameObject feedbackPanel;
+    public Text feedbackText;
 
     private void Start()
     {
-        // °ó¶¨Ìá½»°´Å¥µÄµã»÷ÊÂ¼ş
         submitButton.onClick.AddListener(OnSubmitButtonClicked);
-
-        // ³õÊ¼»¯Ê±Òş²Ø·´À¡Panel
+        feedbackText.supportRichText = false;
+        feedbackText.resizeTextForBestFit = true;
+        feedbackText.resizeTextMinSize = 24;
+        feedbackText.resizeTextMaxSize = 35;
+        ((RectTransform)feedbackPanel.transform).sizeDelta = new Vector2(900, 400);
+        var textRect = feedbackText.rectTransform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(36, 90);
+        textRect.offsetMax = new Vector2(-36, -36);
         feedbackPanel.SetActive(false);
     }
 
     private void OnSubmitButtonClicked()
     {
-        // »ñÈ¡ÓÃ»§ÊäÈëµÄ´ğ°¸
-        string userAnswer = answerInputField.text;
+        Exp2Session.EnsureUser(GlobalState.CurrentUsername);
+        string blocked = Exp2Session.SubmissionBlockReason();
+        if (blocked != null) { ShowFeedback(blocked); return; }
+        string answer = answerInputField.text.Trim();
+        if (answer.Length == 0) { ShowFeedback("è¯·è¾“å…¥æ”»å‡»æœºçš„ IP åœ°å€ã€‚"); return; }
 
-        // Ğ£Ñé´ğ°¸ÊÇ·ñÕıÈ·
-        if (userAnswer == GlobalState.answerOfLab2)
+        bool correct = answer == GlobalState.answerOfLab2;
+        submitButton.interactable = false;
+        ShowFeedback(correct ? "ç­”æ¡ˆæ­£ç¡®ï¼Œæ­£åœ¨ä¿å­˜å®Œæˆè®°å½•â€¦" : "å›ç­”é”™è¯¯ï¼Œæ­£åœ¨ä¿å­˜æœ¬æ¬¡ä½œç­”è®°å½•â€¦");
+        StartCoroutine(Exp2Api.Post(correct ? "record-experiment-time" : "addErrorCount",
+            correct ? "endTime" : null, null, response =>
         {
-            // ´ğ°¸ÕıÈ·
-            feedbackText.text = "»Ø´ğÕıÈ·£¡";
-            feedbackPanel.SetActive(true);
-
-            // ·¢ËÍPOSTÇëÇó¼ÇÂ¼ÊµÑé½áÊøÊ±¼ä
-            StartCoroutine(SendExperimentEndTime());
-        }
-        else
-        {
-            // ´ğ°¸´íÎó
-            feedbackText.text = "»Ø´ğ´íÎó£¬ÔÙÏëÏë°É";
-            feedbackPanel.SetActive(true);
-            StartCoroutine(SendError());
-        }
-    }
-
-    private IEnumerator SendExperimentEndTime()
-    {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"¼ì²â¶Ë¿ÚÉ¨Ãè¹¥»÷\",\"timeType\":\"endTime\"}";
-        Debug.Log("Sending JSON: " + jsonData);
-
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/record-experiment-time", "POST"))
-        {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
-            yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
+            if (response.Succeeded)
             {
-                Debug.LogError("Error: " + request.error);
+                if (correct) Exp2Session.ConfirmCompletion();
+                ShowFeedback(correct ? "å›ç­”æ­£ç¡®ï¼å®éªŒå·²å®Œæˆï¼Œè®°å½•å·²ä¿å­˜ã€‚" : "å›ç­”é”™è¯¯ï¼Œå†æƒ³æƒ³å§ã€‚æœ¬æ¬¡ä½œç­”è®°å½•å·²ä¿å­˜ã€‚");
             }
             else
-            {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
-            }
-        }
+                ShowFeedback((correct ? "ç­”æ¡ˆæ­£ç¡®ï¼Œä½†å®Œæˆè®°å½•æœªç¡®è®¤ä¿å­˜ã€‚" : "ç­”æ¡ˆé”™è¯¯ï¼Œæœ¬æ¬¡ä½œç­”è®°å½•æœªç¡®è®¤ä¿å­˜ã€‚")
+                    + "\n" + response.message);
+            submitButton.interactable = !Exp2Session.Completed;
+        }));
     }
 
-    private IEnumerator SendError()
+    private void ShowFeedback(string message)
     {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentId\":\"¼ì²â¶Ë¿ÚÉ¨Ãè¹¥»÷\"}";
-        Debug.Log("Sending JSON: " + jsonData);
-
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/addErrorCount", "POST"))
-        {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
-            yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
-            {
-                Debug.LogError("Error: " + request.error);
-            }
-            else
-            {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
-            }
-        }
-    }
-
-    [System.Serializable]
-    private class Response
-    {
-        public string status;
-        public string message;
+        feedbackText.text = message;
+        feedbackPanel.SetActive(true);
     }
 }
