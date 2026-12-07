@@ -1,66 +1,45 @@
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.UI;
-using System.Collections;
 
 public class TipExp4 : MonoBehaviour
 {
-    public Button hintButton; // ÌáÊ¾°´Å¥
-    public GameObject hintPanel; // ÌáÊ¾Panel
+    public Button hintButton;    // æç¤ºæŒ‰é’®
+    public GameObject hintPanel; // æç¤ºPanel
 
     private void Start()
     {
-        // °ó¶¨ÌáÊ¾°´Å¥µÄµã»÷ÊÂ¼ş
+        // ç»‘å®šæç¤ºæŒ‰é’®çš„ç‚¹å‡»äº‹ä»¶
         hintButton.onClick.AddListener(OnHintButtonClicked);
 
-        // ³õÊ¼»¯Ê±Òş²ØÌáÊ¾Panel
+        // åˆå§‹åŒ–æ—¶éšè—æç¤ºPanel
         hintPanel.SetActive(false);
     }
 
     private void OnHintButtonClicked()
     {
-        // ÏÔÊ¾ÌáÊ¾Panel
-        hintPanel.SetActive(true);
+        Exp4Session.EnsureUser(GlobalState.CurrentUsername);
 
-        // ·¢ËÍPOSTÇëÇó¼ÇÂ¼ÌáÊ¾µã»÷Ê±¼ä
-        StartCoroutine(SendHintClickTime());
-    }
-
-    private IEnumerator SendHintClickTime()
-    {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"¼ì²âsql×¢Èë¹¥»÷\",\"timeType\":\"hintClickTime\"}";
-        Debug.Log("Sending JSON: " + jsonData);
-
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/record-experiment-time", "POST"))
+        // æœªå¼€å§‹å®éªŒæˆ–æ­£åœ¨ä¿å­˜æ—¶ä¸å…è®¸è®°å½•æç¤º
+        string blocked = Exp4Session.HintBlockReason();
+        if (blocked != null)
         {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
-            yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
-            {
-                Debug.LogError("Error: " + request.error);
-            }
-            else
-            {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
-            }
+            Exp4Api.ShowPrompt(blocked);
+            return;
         }
-    }
 
-    [System.Serializable]
-    private class Response
-    {
-        public string status;
-        public string message;
+        // å·²å®Œæˆå®éªŒæ—¶åªæŸ¥çœ‹æç¤ºï¼Œä¸é‡å¤ä¿å­˜è®°å½•
+        if (Exp4Session.Completed)
+        {
+            hintPanel.SetActive(true);
+            return;
+        }
+
+        hintButton.interactable = false;
+        StartCoroutine(Exp4Api.Post("record-experiment-time", "hintClickTime", null, response =>
+        {
+            hintButton.interactable = true;
+            if (response.Succeeded) hintPanel.SetActive(true);
+            else Exp4Api.ShowPrompt("æç¤ºè®°å½•æœªä¿å­˜ã€‚" + response.message + "\nè¯·å†æ¬¡ç‚¹å‡»æç¤ºæŒ‰é’®é‡è¯•ã€‚");
+        }));
     }
 }
