@@ -1,272 +1,264 @@
 using UnityEngine;
 using UnityEngine.UI;
-using System.Text.RegularExpressions;
 using System;
-using System.Collections.Generic;
 using System.Collections;
-using UnityEngine.Networking;
 
 public class SqlDetection : MonoBehaviour
 {
-    // °ó¶¨UI×é¼ş
-    public InputField consoleInputField;       // ¿ØÖÆÌ¨ÊäÈë¿ò
-    public Text consolePathText;               // ¿ØÖÆÌ¨Â·¾¶ÌáÊ¾·û
-    public Text consoleOutputText;             // ¿ØÖÆÌ¨Êä³öÎÄ±¾
-    public ScrollRect consoleScrollRect;       // ¿ØÖÆÌ¨¹ö¶¯ÊÓÍ¼
-    public RectTransform consoleContent;       // ¿ØÖÆÌ¨ Content µÄ RectTransform
-    public Button consoleMinimizeButton;       // ¿ØÖÆÌ¨ËõĞ¡°´Å¥
-    public Button consoleCloseButton;          // ¿ØÖÆÌ¨¹Ø±Õ°´Å¥
-    public GameObject consolePanel;            // ¿ØÖÆÌ¨Ãæ°åµÄGameObject
+    // ç»‘å®šUIç»„ä»¶
+    public InputField consoleInputField;       // æ§åˆ¶å°è¾“å…¥æ¡†
+    public Text consolePathText;               // æ§åˆ¶å°è·¯å¾„æç¤ºç¬¦
+    public Text consoleOutputText;             // æ§åˆ¶å°è¾“å‡ºæ–‡æœ¬
+    public ScrollRect consoleScrollRect;       // æ§åˆ¶å°æ»šåŠ¨è§†å›¾
+    public RectTransform consoleContent;       // æ§åˆ¶å° Content çš„ RectTransform
+    public Button consoleMinimizeButton;       // æ§åˆ¶å°ç¼©å°æŒ‰é’®
+    public Button consoleCloseButton;          // æ§åˆ¶å°å…³é—­æŒ‰é’®
+    public GameObject consolePanel;            // æ§åˆ¶å°é¢æ¿çš„GameObject
 
-    public InputField ruleInputField;          // ¹æÔòÊäÈë¿ò
-    public GameObject rulePanel;              // ¹æÔòÊäÈë¿òÃæ°åµÄGameObject
+    public InputField ruleInputField;          // è§„åˆ™è¾“å…¥æ¡†
+    public GameObject rulePanel;               // è§„åˆ™è¾“å…¥æ¡†é¢æ¿çš„GameObject
 
-    public InputField attackInputField;       // ¹¥»÷Óï¾äÊäÈë¿ò
-    public Button startAttackButton;          // ¿ªÊ¼¹¥»÷°´Å¥
-    public Button openConsoleButton;          // ´ò¿ª¿ØÖÆÌ¨°´Å¥
-    public Button openRulePanelButton;        // ´ò¿ª¹æÔòÊäÈë¿ò°´Å¥
+    public InputField attackInputField;        // æ”»å‡»è¯­å¥è¾“å…¥æ¡†
+    public Button startAttackButton;           // å¼€å§‹æ”»å‡»æŒ‰é’®
+    public Button openConsoleButton;           // æ‰“å¼€æ§åˆ¶å°æŒ‰é’®
+    public Button openRulePanelButton;         // æ‰“å¼€è§„åˆ™è¾“å…¥æ¡†æŒ‰é’®
 
-    private string currentPath = "root@snort:~# "; // µ±Ç°Â·¾¶
+    private string currentPath = "root@snort:~# "; // å½“å‰è·¯å¾„
 
-    // Ô¤¶¨ÒåµÄ¹æÔòÄ£°å£¨Òş²Ø msg ºÍ content£©
+    // é¢„å®šä¹‰çš„è§„åˆ™æ¨¡æ¿ï¼ˆéšè— msg å’Œ contentï¼‰
     private string ruleTemplate = "alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:\"[msg]\"; flow:to_server,established; content:\"[content]\"; nocase; sid:1000001; rev:1;)";
 
     void Start()
     {
-        // ³õÊ¼»¯¿ØÖÆÌ¨Â·¾¶ÌáÊ¾·û
+        Exp4Session.EnsureUser(GlobalState.CurrentUsername);
+
+        // åˆå§‹åŒ–æ§åˆ¶å°è·¯å¾„æç¤ºç¬¦
         consolePathText.text = currentPath;
 
-        // ¼àÌı¿ØÖÆÌ¨ÊäÈë¿òµÄ»Ø³µÊÂ¼ş
+        // é¿å…è§„åˆ™å†…å®¹è¢«å½“ä½œå¯Œæ–‡æœ¬è§£æ
+        consoleOutputText.supportRichText = false;
+        ruleInputField.textComponent.supportRichText = false;
+
+        // ç›‘å¬æ§åˆ¶å°è¾“å…¥æ¡†çš„å›è½¦äº‹ä»¶
         consoleInputField.onEndEdit.AddListener(OnConsoleInputEndEdit);
 
-        // ¼àÌı¿ØÖÆÌ¨ËõĞ¡°´Å¥µã»÷ÊÂ¼ş
+        // ç›‘å¬æ§åˆ¶å°ç¼©å°æŒ‰é’®ç‚¹å‡»äº‹ä»¶
         consoleMinimizeButton.onClick.AddListener(OnConsoleMinimizeButtonClick);
 
-        // ¼àÌı¿ØÖÆÌ¨¹Ø±Õ°´Å¥µã»÷ÊÂ¼ş
+        // ç›‘å¬æ§åˆ¶å°å…³é—­æŒ‰é’®ç‚¹å‡»äº‹ä»¶
         consoleCloseButton.onClick.AddListener(OnConsoleCloseButtonClick);
 
-        // ¼àÌı¿ªÊ¼¹¥»÷°´Å¥µã»÷ÊÂ¼ş
+        // ç›‘å¬å¼€å§‹æ”»å‡»æŒ‰é’®ç‚¹å‡»äº‹ä»¶
         startAttackButton.onClick.AddListener(OnStartAttackButtonClick);
 
-        // ¼àÌı´ò¿ª¿ØÖÆÌ¨°´Å¥µã»÷ÊÂ¼ş
+        // ç›‘å¬æ‰“å¼€æ§åˆ¶å°æŒ‰é’®ç‚¹å‡»äº‹ä»¶
         openConsoleButton.onClick.AddListener(OnOpenConsoleButtonClick);
 
-        // ¼àÌı´ò¿ª¹æÔòÊäÈë¿ò°´Å¥µã»÷ÊÂ¼ş
+        // ç›‘å¬æ‰“å¼€è§„åˆ™è¾“å…¥æ¡†æŒ‰é’®ç‚¹å‡»äº‹ä»¶
         openRulePanelButton.onClick.AddListener(OnOpenRulePanelButtonClick);
 
-        // ³õÊ¼»¯¹æÔòÊäÈë¿òÄÚÈİ
+        // åˆå§‹åŒ–è§„åˆ™è¾“å…¥æ¡†å†…å®¹
         InitializeRuleInputField();
 
-        // Ä¬ÈÏÒş²Ø¿ØÖÆÌ¨ºÍ¹æÔòÊäÈë¿òÃæ°å
+        // é»˜è®¤éšè—æ§åˆ¶å°å’Œè§„åˆ™è¾“å…¥æ¡†é¢æ¿
         consolePanel.SetActive(false);
         rulePanel.SetActive(false);
     }
 
     void OnConsoleInputEndEdit(string input)
     {
-        // ¼ì²âÊÇ·ñ°´ÏÂ»Ø³µ¼ü
+        // æ£€æµ‹æ˜¯å¦æŒ‰ä¸‹å›è½¦é”®
         if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
         {
-            // ÏÔÊ¾ÊäÈëµÄÃüÁî£¨´øÂ·¾¶ÌáÊ¾·û£©
-            consoleOutputText.text += currentPath + input + "\n";
+            // æ˜¾ç¤ºè¾“å…¥çš„å‘½ä»¤ï¼ˆå¸¦è·¯å¾„æç¤ºç¬¦ï¼‰
+            AppendOutput(currentPath + input);
 
-            // Ö´ĞĞÃüÁî²¢ÏÔÊ¾½á¹û
-            string result = ExecuteCommand(input);
-            consoleOutputText.text += result + "\n";
+            // æ‰§è¡Œå‘½ä»¤å¹¶æ˜¾ç¤ºç»“æœ
+            AppendOutput(ExecuteCommand(input));
 
-            // Çå¿ÕÊäÈë¿ò
+            // æ¸…ç©ºè¾“å…¥æ¡†
             consoleInputField.text = "";
 
-            // ÈÃÊäÈë¿òÖØĞÂ¾Û½¹
+            // è®©è¾“å…¥æ¡†é‡æ–°èšç„¦
             consoleInputField.ActivateInputField();
-
-            // ¸üĞÂ Content ´óĞ¡
-            UpdateConsoleContentSize();
-
-            // ¹ö¶¯µ½µ×²¿
-            ScrollConsoleToBottom();
         }
     }
 
     string ExecuteCommand(string command)
     {
-        // ²»¹ÜÊäÈëÊ²Ã´ÃüÁî£¬¶¼ÌáÊ¾¡°²»¿ÉÓÃ¡±
+        // ä¸ç®¡è¾“å…¥ä»€ä¹ˆå‘½ä»¤ï¼Œéƒ½æç¤ºâ€œä¸å¯ç”¨â€
         return "Command not available in this experiment.";
     }
 
     void UpdateConsoleContentSize()
     {
-        // »ñÈ¡Êä³öÎÄ±¾µÄ Preferred Height
+        // è·å–è¾“å‡ºæ–‡æœ¬çš„ Preferred Height
         float preferredHeight = consoleOutputText.preferredHeight;
 
-        // ÉèÖÃ Content µÄ¸ß¶È
+        // è®¾ç½® Content çš„é«˜åº¦
         consoleContent.sizeDelta = new Vector2(consoleContent.sizeDelta.x, preferredHeight);
 
-        // Ç¿ÖÆ¸üĞÂ Canvas
+        // å¼ºåˆ¶æ›´æ–° Canvas
         Canvas.ForceUpdateCanvases();
     }
 
     void ScrollConsoleToBottom()
     {
-        // ½«¹ö¶¯Ìõ¹ö¶¯µ½µ×²¿
+        // å°†æ»šåŠ¨æ¡æ»šåŠ¨åˆ°åº•éƒ¨
         consoleScrollRect.verticalNormalizedPosition = 0f;
+    }
+
+    void AppendOutput(string message)
+    {
+        consoleOutputText.text += message + "\n";
+        if (consoleOutputText.text.Length > 24000)
+        {
+            int cut = consoleOutputText.text.IndexOf('\n', consoleOutputText.text.Length - 20000);
+            if (cut < 0) cut = consoleOutputText.text.Length - 20000;
+            consoleOutputText.text = consoleOutputText.text.Substring(cut + 1);
+        }
+        UpdateConsoleContentSize();
+        ScrollConsoleToBottom();
     }
 
     void OnConsoleMinimizeButtonClick()
     {
-        // Òş²Ø¿ØÖÆÌ¨Ãæ°å
+        // éšè—æ§åˆ¶å°é¢æ¿
         consolePanel.SetActive(false);
     }
 
     void OnConsoleCloseButtonClick()
     {
-        // Çå¿ÕÃüÁîĞĞÄÚÈİ
+        // æ¸…ç©ºå‘½ä»¤è¡Œå†…å®¹
         consoleOutputText.text = "";
         consoleInputField.text = "";
 
-        // Òş²Ø¿ØÖÆÌ¨Ãæ°å
+        // éšè—æ§åˆ¶å°é¢æ¿
         consolePanel.SetActive(false);
     }
 
     void OnStartAttackButtonClick()
     {
-        // »ñÈ¡Ñ§ÉúÌîĞ´µÄ¹æÔò
+        Exp4Session.EnsureUser(GlobalState.CurrentUsername);
+
+        // æœªå¼€å§‹å®éªŒæˆ–æ­£åœ¨ä¿å­˜æ—¶ä¸å…è®¸æ£€æµ‹
+        string blocked = Exp4Session.DetectionBlockReason();
+        if (blocked != null)
+        {
+            AppendOutput(blocked);
+            return;
+        }
+
+        // è·å–å­¦ç”Ÿå¡«å†™çš„è§„åˆ™
         string studentRule = ruleInputField.text;
 
-        // »ñÈ¡Ñ§Éú¹¹ÔìµÄ¹¥»÷Óï¾ä
-        string attackStatement = attackInputField.text;
+        // è·å–å­¦ç”Ÿæ„é€ çš„æ”»å‡»è¯­å¥
+        string attackStatement = attackInputField.text.Trim();
 
-        // ¼ì²é¹æÔòÊÇ·ñÓĞĞ§
-        if (IsValidRule(studentRule, attackStatement))
+        if (attackStatement.Length == 0)
         {
-            StartCoroutine(SendStepTime("¼ì²âsql×¢Èë¹¥»÷", "sql detection"));
-            // ÌáÈ¡Ñ§ÉúÌîĞ´µÄ msg ÄÚÈİ
-            int msgStart = studentRule.IndexOf("msg:\"") + 5;
-            int msgEnd = studentRule.IndexOf("\"", msgStart);
-            string msg = studentRule.Substring(msgStart, msgEnd - msgStart);
-
-            // »ñÈ¡µ±Ç°Ê±¼ä
-            string currentTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-
-            // Éú³É±¨¾¯ĞÅÏ¢
-            string alertMessage = $"[**] [1:1000001:1] {msg} [**]\n" +
-                                 $"[Classification: SQL Injection Attempt] [Priority: 1]\n" +
-                                 $"{currentTime} [Snort Alert]\n" +
-                                 $"Protocol: TCP | Attack Statement: {attackStatement}\n" +
-                                 $"Source IP: 192.168.1.10 | Destination IP: 192.168.1.2\n";
-
-            // ÏÔÊ¾ÔÚ¿ØÖÆÌ¨ÖĞ
-            consoleOutputText.text += alertMessage + "\n";
-            UpdateConsoleContentSize();
-            ScrollConsoleToBottom();
+            AppendOutput("è¯·å…ˆå¡«å†™æ”»å‡»è¯­å¥ã€‚");
+            return;
         }
+
+        // ä¸¥æ ¼è§£æè§„åˆ™ï¼Œå¹¶æ£€æŸ¥å ä½ç¬¦ã€å¼•å·ã€sid/revã€content/pcre ç­‰
+        Exp4RuleParser.Rule rule;
+        string error;
+        if (!Exp4RuleParser.TryParse(studentRule, out rule, out error))
+        {
+            AppendOutput("è§„åˆ™é”™è¯¯ï¼š" + error);
+            return;
+        }
+
+        // æ‰€æœ‰ content/pcre æ¡ä»¶å¿…é¡»åŒæ—¶å‘½ä¸­
+        if (!rule.Matches(attackStatement))
+        {
+            AppendOutput("è§„åˆ™æ ¼å¼æ­£ç¡®ï¼Œä½†æ²¡æœ‰åŒ¹é…å½“å‰æ”»å‡»è¯­å¥ã€‚è¯·æ£€æŸ¥ content æˆ– pcre å…³é”®è¯ã€‚");
+            return;
+        }
+
+        // è·å–å½“å‰æ—¶é—´
+        string currentTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
+        // ç”ŸæˆæŠ¥è­¦ä¿¡æ¯
+        string alertMessage = $"[**] [1:{rule.Sid}:{rule.Revision}] {rule.Message} [**]\n" +
+                             $"[Classification: SQL Injection Attempt] [Priority: 1]\n" +
+                             $"{currentTime} [Snort Alert]\n" +
+                             $"Protocol: TCP | Attack Statement: {attackStatement}\n" +
+                             $"Source IP: 192.168.1.10 | Destination IP: 192.168.1.2";
+        AppendOutput(alertMessage);
+
+        if (Exp4Session.Completed)
+        {
+            AppendOutput("æœ¬å®éªŒå·²å®Œæˆï¼Œæœ¬æ¬¡ä»…æŸ¥çœ‹æ¨¡æ‹Ÿç»“æœã€‚");
+            return;
+        }
+        if (Exp4Session.DetectionSaved)
+        {
+            AppendOutput("æ£€æµ‹è®°å½•å·²ä¿å­˜ï¼Œå¯ä»¥æäº¤ç­”æ¡ˆã€‚");
+            return;
+        }
+
+        // åªä¿å­˜ä¸€æ¬¡æ£€æµ‹è®°å½•
+        startAttackButton.interactable = false;
+        AppendOutput("æ­£åœ¨ä¿å­˜æ£€æµ‹è®°å½•â€¦");
+        StartCoroutine(Exp4Api.Post("record-step-time", null, Exp4Session.DetectionStep, response =>
+        {
+            startAttackButton.interactable = true;
+            if (response.Succeeded)
+            {
+                Exp4Session.ConfirmDetection();
+                AppendOutput("æ£€æµ‹è®°å½•å·²ä¿å­˜ï¼Œå¯ä»¥æäº¤ç­”æ¡ˆã€‚");
+            }
+            else
+            {
+                AppendOutput("æ£€æµ‹æˆåŠŸï¼Œä½†è®°å½•æœªç¡®è®¤ä¿å­˜ï¼š" + response.message + " å†æ¬¡ç‚¹å‡»å¼€å§‹æ”»å‡»å¯é‡è¯•ã€‚");
+            }
+        }));
+    }
+
+    public void ShowConsole()
+    {
+        OnOpenConsoleButtonClick();
+    }
+
+    public void ShowRules()
+    {
+        OnOpenRulePanelButtonClick();
     }
 
     void OnOpenConsoleButtonClick()
     {
-        // Èç¹û¹æÔòÃæ°å´¦ÓÚ¼¤»î×´Ì¬£¬ÔòÏÈÒş²Ø¹æÔòÃæ°å
+        // å¦‚æœè§„åˆ™é¢æ¿å¤„äºæ¿€æ´»çŠ¶æ€ï¼Œåˆ™å…ˆéšè—è§„åˆ™é¢æ¿
         if (rulePanel.activeSelf)
         {
             rulePanel.SetActive(false);
         }
 
-        // ÏÔÊ¾¿ØÖÆÌ¨Ãæ°å
+        // æ˜¾ç¤ºæ§åˆ¶å°é¢æ¿
         consolePanel.SetActive(true);
     }
 
     void OnOpenRulePanelButtonClick()
     {
-        // Èç¹û¿ØÖÆÌ¨Ãæ°å´¦ÓÚ¼¤»î×´Ì¬£¬ÔòÏÈÒş²Ø¿ØÖÆÌ¨Ãæ°å
+        // å¦‚æœæ§åˆ¶å°é¢æ¿å¤„äºæ¿€æ´»çŠ¶æ€ï¼Œåˆ™å…ˆéšè—æ§åˆ¶å°é¢æ¿
         if (consolePanel.activeSelf)
         {
             consolePanel.SetActive(false);
         }
 
-        // ÏÔÊ¾¹æÔòÊäÈë¿òÃæ°å
+        // æ˜¾ç¤ºè§„åˆ™è¾“å…¥æ¡†é¢æ¿
         rulePanel.SetActive(true);
     }
 
     void InitializeRuleInputField()
     {
-        // ½«¹æÔòÄ£°å¼ÓÔØµ½¹æÔòÊäÈë¿òÖĞ
+        // å°†è§„åˆ™æ¨¡æ¿åŠ è½½åˆ°è§„åˆ™è¾“å…¥æ¡†ä¸­
         ruleInputField.text = ruleTemplate;
 
-        // ÆôÓÃ¶àĞĞÊäÈëºÍ»Ø³µ»»ĞĞ
+        // å¯ç”¨å¤šè¡Œè¾“å…¥å’Œå›è½¦æ¢è¡Œ
         ruleInputField.lineType = InputField.LineType.MultiLineNewline;
+        ruleInputField.characterLimit = 8192;
+        attackInputField.characterLimit = 2048;
     }
-
-    bool IsValidRule(string rule, string attackStatement)
-    {
-        // ¼ì²é¹æÔòÊÇ·ñ°üº¬ msg ºÍÖÁÉÙÒ»¸ö content ×Ö¶Î
-        if (!rule.Contains("msg:\"") || !rule.Contains("content:\""))
-        {
-            return false;
-        }
-
-        // ÌáÈ¡ËùÓĞµÄ content ×Ö¶Î
-        List<string> contentKeywords = new List<string>();
-        int contentStartIndex = 0;
-        while (true)
-        {
-            contentStartIndex = rule.IndexOf("content:\"", contentStartIndex);
-            if (contentStartIndex == -1) break;
-
-            contentStartIndex += 9; // Ìø¹ı "content:\""
-            int contentEndIndex = rule.IndexOf("\"", contentStartIndex);
-            string keyword = rule.Substring(contentStartIndex, contentEndIndex - contentStartIndex);
-            contentKeywords.Add(keyword);
-
-            contentStartIndex = contentEndIndex + 1;
-        }
-
-        // ¼ì²é¹¥»÷Óï¾äÊÇ·ñ°üº¬ÈÎÒâÒ»¸ö content ¹Ø¼ü´Ê
-        foreach (string keyword in contentKeywords)
-        {
-            if (attackStatement.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private IEnumerator SendStepTime(string experimentId, string stepName)
-    {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentId\":\"" + experimentId + "\",\"stepName\":\"" + stepName + "\"}";
-        Debug.Log("Sending JSON: " + jsonData);
-
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/record-step-time", "POST"))
-        {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
-            yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
-            {
-                Debug.LogError("Error: " + request.error);
-            }
-            else
-            {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
-            }
-        }
-    }
-
-    [System.Serializable]
-    private class Response
-    {
-        public string status;
-        public string message;
-    }
-
 }

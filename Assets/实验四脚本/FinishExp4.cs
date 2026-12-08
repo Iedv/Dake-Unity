@@ -1,114 +1,73 @@
+using System;
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.UI;
-using System.Collections;
 
 public class FinishExp4 : MonoBehaviour
 {
-    public InputField answerInputField; // ÎÄ±¾ÊäÈë¿ò£¬ÓÃÓÚÌá½»´ğ°¸
-    public Button submitButton; // Ìá½»°´Å¥
-    public GameObject feedbackPanel; // Ìá½»·´À¡Panel
-    public Text feedbackText; // ·´À¡PanelÉÏµÄÎÄ±¾¿ò
+    public InputField answerInputField; // æ–‡æœ¬è¾“å…¥æ¡†ï¼Œç”¨äºæäº¤ç­”æ¡ˆ
+    public Button submitButton;         // æäº¤æŒ‰é’®
+    public GameObject feedbackPanel;    // æäº¤åé¦ˆPanel
+    public Text feedbackText;           // åé¦ˆPanelä¸Šçš„æ–‡æœ¬æ¡†
 
     private void Start()
     {
-        // °ó¶¨Ìá½»°´Å¥µÄµã»÷ÊÂ¼ş
+        // ç»‘å®šæäº¤æŒ‰é’®çš„ç‚¹å‡»äº‹ä»¶
         submitButton.onClick.AddListener(OnSubmitButtonClicked);
 
-        // ³õÊ¼»¯Ê±Òş²Ø·´À¡Panel
+        // é¿å…ç­”æ¡ˆåé¦ˆè¢«å½“ä½œå¯Œæ–‡æœ¬è§£æ
+        feedbackText.supportRichText = false;
+
+        // åˆå§‹åŒ–æ—¶éšè—åé¦ˆPanel
         feedbackPanel.SetActive(false);
     }
 
     private void OnSubmitButtonClicked()
     {
-        // »ñÈ¡ÓÃ»§ÊäÈëµÄ´ğ°¸
-        string userAnswer = answerInputField.text;
+        Exp4Session.EnsureUser(GlobalState.CurrentUsername);
 
-        // Ğ£Ñé´ğ°¸ÊÇ·ñÕıÈ·
-        if (userAnswer == GlobalState.answerOfLab4)
+        // æœªå¼€å§‹ã€æœªæ£€æµ‹æˆåŠŸã€å·²å®Œæˆæˆ–æ­£åœ¨ä¿å­˜æ—¶ä¸å…è®¸æäº¤
+        string blocked = Exp4Session.SubmissionBlockReason();
+        if (blocked != null)
         {
-            // ´ğ°¸ÕıÈ·
-            feedbackText.text = "»Ø´ğÕıÈ·£¡";
-            feedbackPanel.SetActive(true);
-
-            // ·¢ËÍPOSTÇëÇó¼ÇÂ¼ÊµÑé½áÊøÊ±¼ä
-            StartCoroutine(SendExperimentEndTime());
+            ShowFeedback(blocked);
+            return;
         }
-        else
+
+        // è·å–ç”¨æˆ·è¾“å…¥çš„ç­”æ¡ˆ
+        string userAnswer = answerInputField.text.Trim();
+        if (userAnswer.Length == 0)
         {
-            // ´ğ°¸´íÎó
-            feedbackText.text = "»Ø´ğ´íÎó£¬ÔÙÏëÏë°É";
-            feedbackPanel.SetActive(true);
-            StartCoroutine(SendError());
+            ShowFeedback("è¯·è¾“å…¥æ”»å‡»æº IPã€‚");
+            return;
         }
-    }
 
-    private IEnumerator SendExperimentEndTime()
-    {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"¼ì²âsql×¢Èë¹¥»÷\",\"timeType\":\"endTime\"}";
-        Debug.Log("Sending JSON: " + jsonData);
+        bool correct = string.Equals(userAnswer, GlobalState.answerOfLab4, StringComparison.Ordinal);
+        submitButton.interactable = false;
+        ShowFeedback(correct ? "ç­”æ¡ˆæ­£ç¡®ï¼Œæ­£åœ¨ä¿å­˜å®Œæˆè®°å½•â€¦" : "å›ç­”é”™è¯¯ï¼Œæ­£åœ¨ä¿å­˜æœ¬æ¬¡ä½œç­”è®°å½•â€¦");
 
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/record-experiment-time", "POST"))
+        StartCoroutine(Exp4Api.Post(correct ? "record-experiment-time" : "addErrorCount",
+            correct ? "endTime" : null, null, response =>
         {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
-            yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
+            if (response.Succeeded)
             {
-                Debug.LogError("Error: " + request.error);
+                if (correct) Exp4Session.ConfirmCompletion();
+                ShowFeedback(correct
+                    ? "å›ç­”æ­£ç¡®ï¼å®éªŒå·²å®Œæˆï¼Œè®°å½•å·²ä¿å­˜ã€‚"
+                    : "å›ç­”é”™è¯¯ï¼Œå†æƒ³æƒ³å§ã€‚æœ¬æ¬¡ä½œç­”è®°å½•å·²ä¿å­˜ã€‚");
             }
             else
             {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
+                ShowFeedback((correct
+                    ? "ç­”æ¡ˆæ­£ç¡®ï¼Œä½†å®Œæˆè®°å½•æœªç¡®è®¤ä¿å­˜ã€‚"
+                    : "ç­”æ¡ˆé”™è¯¯ï¼Œæœ¬æ¬¡ä½œç­”è®°å½•æœªç¡®è®¤ä¿å­˜ã€‚") + "\n" + response.message);
             }
-        }
+            submitButton.interactable = !Exp4Session.Completed;
+        }));
     }
 
-    private IEnumerator SendError()
+    private void ShowFeedback(string message)
     {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentId\":\"¼ì²âsql×¢Èë¹¥»÷\"}";
-        Debug.Log("Sending JSON: " + jsonData);
-
-        // ´´½¨UnityWebRequest¶ÔÏó
-        using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/addErrorCount", "POST"))
-        {
-            byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
-            request.uploadHandler = new UploadHandlerRaw(bodyRaw);
-            request.downloadHandler = new DownloadHandlerBuffer();
-            request.SetRequestHeader("Content-Type", "application/json");
-
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
-            yield return request.SendWebRequest();
-
-            // ´¦ÀíÏìÓ¦
-            if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
-            {
-                Debug.LogError("Error: " + request.error);
-            }
-            else
-            {
-                Debug.Log("Response: " + request.downloadHandler.text);
-                var response = JsonUtility.FromJson<Response>(request.downloadHandler.text);
-                Debug.Log("Status: " + response.status + ", Message: " + response.message);
-            }
-        }
-    }
-
-    [System.Serializable]
-    private class Response
-    {
-        public string status;
-        public string message;
+        feedbackText.text = message;
+        feedbackPanel.SetActive(true);
     }
 }
