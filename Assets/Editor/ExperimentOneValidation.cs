@@ -86,37 +86,54 @@ public static class ExperimentOneValidation
     {
         ConsoleController terminal = SceneObject<ConsoleController>();
         FinishExp1 finish = SceneObject<FinishExp1>();
-        Require(view.CompletedCount == 0, "Initial progress");
-        Require(!VisibleText(view, "22 / SSH"), "Ports must start hidden");
+        Transform learning = view.transform.Find("Workbench/Learning");
+        Action noAnswer = () => Require(!learning.GetComponentsInChildren<Text>().Any(t => t.text.Contains("443")), "No answer in learning panel before submission");
+        Action<string> click = name => view.GetComponentsInChildren<Button>().Single(b => b.name == name).onClick.Invoke();
+        Require(view.CompletedCount == 0 && !view.HasSubmitted, "Initial state");
+        Require(!finish.submitButton.interactable, "Scan required before submitting");
+        Require(!view.transform.Find("Workbench/Workspace/Topology/Target/443").gameObject.activeSelf, "Ports start hidden");
+        Require(view.GetComponentsInChildren<Image>().Count(i => i.name == "DeviceIcon" && i.sprite != null) == 3, "Original device art");
+        noAnswer();
+        float width = view.WorkspaceWidth;
+        float terminalWidth = ((RectTransform)terminal.scrollRect.transform).rect.width;
+        click("收起");
+        Require(view.TasksCollapsed && view.WorkspaceWidth > width, "Collapse expands workspace");
+        Canvas.ForceUpdateCanvases();
+        Require(((RectTransform)terminal.scrollRect.transform).rect.width > terminalWidth, "Terminal width grows");
+        click("展开"); Require(!view.TasksCollapsed && view.WorkspaceWidth == width, "Expand restores workspace");
         terminal.SubmitCommand("nmap -sn 999.1.0.0/24");
         terminal.SubmitCommand("nmap -sn 10.0.0.0/24");
         terminal.SubmitCommand("nmap 192.168.1.3 extra");
-        Require(view.CompletedCount == 0, "Invalid commands must not complete steps");
-        terminal.SubmitCommand("ip addr");
-        Require(view.CompletedCount == 1 && VisibleText(view, "192.168.1.2/24"), "Local address update");
-        terminal.SubmitCommand("nmap -sn 192.168.1.0/24");
-        Require(view.CompletedCount == 2 && VisibleText(view, "192.168.1.3"), "Discovery update");
-        Require(!VisibleText(view, "22 / SSH"), "Discovery must not reveal ports");
-        terminal.SubmitCommand("nmap 192.168.1.3");
-        Require(view.CompletedCount == 3 && VisibleText(view, "22 / SSH"), "Port scan update");
+        Require(view.CompletedCount == 0, "Invalid commands do not complete steps");
+        foreach (string command in new[] { "ip addr", "nmap -sn 192.168.1.0/24", "nmap 192.168.1.3" })
+        {
+            for (int i = 0; i < 3; i++) { click("提示 1/3"); noAnswer(); }
+            terminal.SubmitCommand(command); noAnswer();
+        }
+        Require(view.CompletedCount == 3 && VisibleText(view, "192.168.1.3"), "Command progress and target");
         Require(terminal.outputText.text.Contains("997 closed ports"), "Port count");
-        foreach (string name in new[] { "22 / SSH", "80 / HTTP", "443 / HTTPS", "/24", "Host is up", "open" })
-            view.GetComponentsInChildren<Button>().Single(b => b.name == name).onClick.Invoke();
-        Require(VisibleText(view, "端口开放本身不代表存在漏洞"), "Principle buttons");
+        Require(finish.submitButton.interactable && !view.HasSubmitted, "Submission ready");
+        for (int i = 0; i < 3; i++) { click("提示 1/3"); noAnswer(); }
+        foreach (string name in new[] { "22", "80", "443", "/24", "Host is up", "open" })
+        { click(name); noAnswer(); }
+        Require(VisibleText(view, "端口开放本身不代表存在漏洞"), "General principles");
+        finish.answerInputField.text = ""; finish.submitButton.onClick.Invoke();
+        Require(!view.HasSubmitted, "Empty answer does not unlock solution"); noAnswer();
         finish.answerInputField.text = "80"; finish.submitButton.onClick.Invoke();
-        Require(finish.feedbackPanel.activeSelf && finish.feedbackText.text.Contains("https"), "Incorrect answer");
+        Require(view.HasSubmitted && VisibleText(view, "443/tcp"), "Submitted answer unlocks reasoning");
+        click("443"); Require(VisibleText(view, "443 / HTTPS"), "Service explanation after submission");
         finish.answerInputField.text = "443"; finish.submitButton.onClick.Invoke();
         Require(finish.feedbackText.text.Contains("回答正确"), "Correct answer");
         view.gameObject.SetActive(false); view.gameObject.SetActive(true);
-        Require(view.CompletedCount == 3, "Reopening retains progress");
+        Require(view.CompletedCount == 3 && view.HasSubmitted, "Reopening retains state");
         view.ResetExperiment();
-        Require(view.CompletedCount == 0 && !VisibleText(view, "22 / SSH") && !finish.feedbackPanel.activeSelf, "Reset");
+        Require(view.CompletedCount == 0 && !view.HasSubmitted && !finish.submitButton.interactable, "Reset locks solution");
+        noAnswer();
         terminal.SubmitCommand("nmap 192.168.1.3");
-        Require(view.CompletedCount == 1, "Out-of-order scan marks only its own step");
+        Require(view.CompletedCount == 1 && !view.HasSubmitted, "Out-of-order scan marks only its own step"); noAnswer();
         SceneObject<StartExp1>().BeginExperiment();
         Require(Resources.FindObjectsOfTypeAll<ExperimentOneWorkbench>().Count(x => x.gameObject.scene.IsValid()) == 1, "No duplicate workbench");
-        terminal.inputField.text = "ip addr";
-        view.GetComponentsInChildren<Button>().Single(b => b.name == "执行").onClick.Invoke();
+        terminal.inputField.text = "ip addr"; click("执行");
         Require(view.CompletedCount == 1, "Execute button binding");
         terminal.SubmitCommand("clear");
         Require(view.CompletedCount == 1 && terminal.outputText.text.Length == 0, "Clear retains progress");
@@ -126,6 +143,6 @@ public static class ExperimentOneValidation
             if (text == terminal.outputText || text == terminal.inputField.textComponent) continue;
             Require(text.preferredHeight <= text.rectTransform.rect.height + 2, "Text overflows vertically: " + text.text);
         }
-        Debug.Log("Experiment-one checks: commands, disclosure, principles, answers, lifecycle, reset, execute, text layout.");
+        Debug.Log("Experiment-one checks: original sprites, collapse, commands, no premature answers, hints, submissions, lifecycle, reset, layout.");
     }
 }

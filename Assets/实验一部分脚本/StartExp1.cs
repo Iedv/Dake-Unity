@@ -11,6 +11,9 @@ public class StartExp1 : MonoBehaviour
 
     public ConsoleController consoleController;
     public Font workbenchFont;
+    public Sprite kaliSprite;
+    public Sprite switchSprite;
+    public Sprite targetSprite;
     private ExperimentOneWorkbench workbench;
 
     private void Start()
@@ -55,7 +58,8 @@ public class StartExp1 : MonoBehaviour
             root.layer = scenePanel.layer;
             root.transform.SetParent(scenePanel.transform.parent, false);
             workbench = root.AddComponent<ExperimentOneWorkbench>();
-            workbench.Initialize(consoleController, GetComponent<FinishExp1>(), workbenchFont);
+            workbench.Initialize(consoleController, GetComponent<FinishExp1>(), workbenchFont,
+                kaliSprite, switchSprite, targetSprite);
         }
         else
         {
