@@ -5,6 +5,7 @@ using System.Collections;
 
 public class FinishExp1 : MonoBehaviour
 {
+    public event System.Action<bool> AnswerEvaluated;
     public InputField answerInputField; // 文本输入框，用于提交答案
     public Button submitButton; // 提交按钮
     public GameObject feedbackPanel; // 提交反馈Panel
@@ -40,12 +41,18 @@ public class FinishExp1 : MonoBehaviour
     {
         // 获取用户输入的答案
         string userAnswer = answerInputField.text.Trim();
+        if (string.IsNullOrEmpty(userAnswer))
+        {
+            feedbackText.text = "请先填写你判断的端口号。";
+            feedbackPanel.SetActive(true);
+            return;
+        }
 
         // 校验答案是否正确
         if (userAnswer == GlobalState.answerOfLab1)
         {
             // 答案正确
-            feedbackText.text = "回答正确：443 对应 HTTPS。";
+            feedbackText.text = "回答正确，可在上方查看解析。";
             feedbackPanel.SetActive(true);
 
             // 发送POST请求记录实验结束时间
@@ -54,10 +61,11 @@ public class FinishExp1 : MonoBehaviour
         else
         {
             // 答案错误
-            feedbackText.text = "请查看扫描结果中 https 对应的端口。";
+            feedbackText.text = "回答有误，可对照上方解析再试。";
             feedbackPanel.SetActive(true);
             StartCoroutine(SendError());
         }
+        AnswerEvaluated?.Invoke(userAnswer == GlobalState.answerOfLab1);
     }
 
     private IEnumerator SendExperimentEndTime()

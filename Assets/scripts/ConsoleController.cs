@@ -65,10 +65,15 @@ public class ConsoleController : MonoBehaviour
         }
         inputField.text = "";
         inputField.ActivateInputField();
+        RefreshLayout(true);
+    }
+    public void RefreshLayout(bool scrollToBottom = false)
+    {
+        float position = scrollRect.verticalNormalizedPosition;
         Canvas.ForceUpdateCanvases();
         content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, outputText.preferredHeight + 20);
         Canvas.ForceUpdateCanvases();
-        scrollRect.verticalNormalizedPosition = 0f;
+        scrollRect.verticalNormalizedPosition = scrollToBottom ? 0f : position;
     }
     public void ResetTerminal()
     {

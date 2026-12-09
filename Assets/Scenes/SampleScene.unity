@@ -83119,6 +83119,9 @@ MonoBehaviour:
   startExperimentButton: {fileID: 2093046903}
   consoleController: {fileID: 1947399939}
   workbenchFont: {fileID: 12800000, guid: ff9222c4d5563524e824abc849d77ee9, type: 3}
+  kaliSprite: {fileID: 21300000, guid: cae27af659e979f4f9694a0af6eddb18, type: 3}
+  switchSprite: {fileID: 21300000, guid: 11b28f2f49e329c4cbad7e117244f8ab, type: 3}
+  targetSprite: {fileID: 21300000, guid: 1f03ffd382440994a9d734889d883b74, type: 3}
   gameObjectsToShow:
   - {fileID: 441902886}
   - {fileID: 478583235}
