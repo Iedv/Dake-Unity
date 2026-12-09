@@ -5,44 +5,75 @@ using System.Collections;
 
 public class StartExp1 : MonoBehaviour
 {
-    public GameObject scenePanel; // ³¡¾°Panel
-    public Button startExperimentButton; // ¿ªÊ¼ÊµÑé°´Å¥
-    public GameObject[] gameObjectsToShow; // ĞèÒªÏÔÊ¾µÄÓÎÏ·ÎïÌåÊı×é
+    public GameObject scenePanel; // åœºæ™¯Panel
+    public Button startExperimentButton; // å¼€å§‹å®éªŒæŒ‰é’®
+    public GameObject[] gameObjectsToShow; // éœ€è¦æ˜¾ç¤ºçš„æ¸¸æˆç‰©ä½“æ•°ç»„
+
+    public ConsoleController consoleController;
+    public Font workbenchFont;
+    private ExperimentOneWorkbench workbench;
 
     private void Start()
     {
-        // ³õÊ¼»¯Ê±Òş²ØËùÓĞĞèÒªÏÔÊ¾µÄÓÎÏ·ÎïÌå
+        // åˆå§‹åŒ–æ—¶éšè—æ‰€æœ‰éœ€è¦æ˜¾ç¤ºçš„æ¸¸æˆç‰©ä½“
         foreach (var obj in gameObjectsToShow)
         {
             obj.SetActive(false);
         }
 
-        // °ó¶¨°´Å¥µã»÷ÊÂ¼ş
+        // ç»‘å®šæŒ‰é’®ç‚¹å‡»äº‹ä»¶
         startExperimentButton.onClick.AddListener(OnStartExperimentButtonClicked);
     }
 
-    private void OnStartExperimentButtonClicked()
+    private void OnStartExperimentButtonClicked() { BeginExperiment(); }
+
+    private void OnDestroy()
     {
-        // Òş²Ø³¡¾°Panel
+        if (startExperimentButton != null)
+            startExperimentButton.onClick.RemoveListener(OnStartExperimentButtonClicked);
+    }
+
+    public void BeginExperiment()
+    {
+        if (consoleController == null || GetComponent<FinishExp1>() == null)
+        {
+            Debug.LogError("Experiment one requires its terminal and submission references.", this);
+            return;
+        }
+        // éšè—åœºæ™¯Panel
         scenePanel.SetActive(false);
 
-        // ÏÔÊ¾ÓÎÏ·ÎïÌåÊı×éÖĞµÄÓÎÏ·ÎïÌå
+        // The integrated workbench replaces the old floating terminal and PC shortcut.
         foreach (var obj in gameObjectsToShow)
         {
-            obj.SetActive(true);
+            obj.SetActive(false);
         }
 
-        // ·¢ËÍPOSTÇëÇó¼ÇÂ¼ÊµÑé¿ªÊ¼Ê±¼ä
+        if (workbench == null)
+        {
+            GameObject root = new GameObject("ExperimentOneWorkbench", typeof(RectTransform));
+            root.layer = scenePanel.layer;
+            root.transform.SetParent(scenePanel.transform.parent, false);
+            workbench = root.AddComponent<ExperimentOneWorkbench>();
+            workbench.Initialize(consoleController, GetComponent<FinishExp1>(), workbenchFont);
+        }
+        else
+        {
+            workbench.gameObject.SetActive(true);
+            workbench.ResetExperiment();
+        }
+        workbench.transform.SetAsLastSibling();
         StartCoroutine(SendExperimentStartTime());
     }
 
     private IEnumerator SendExperimentStartTime()
     {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"Ä£Äâ¶Ë¿ÚÉ¨Ãè¹¥»÷\",\"timeType\":\"startTime\"}";
+        if (Application.isEditor && string.IsNullOrEmpty(GlobalState.CurrentUsername)) yield break;
+        // æ„é€ JSONæ•°æ®
+        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"æ¨¡æ‹Ÿç«¯å£æ‰«ææ”»å‡»\",\"timeType\":\"startTime\"}";
         Debug.Log("Sending JSON: " + jsonData);
 
-        // ´´½¨UnityWebRequest¶ÔÏó
+        // åˆ›å»ºUnityWebRequestå¯¹è±¡
         using (UnityWebRequest request = new UnityWebRequest("/api/record-experiment-time", "POST"))
         {
             byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
@@ -50,10 +81,10 @@ public class StartExp1 : MonoBehaviour
             request.downloadHandler = new DownloadHandlerBuffer();
             request.SetRequestHeader("Content-Type", "application/json");
 
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
+            // å‘é€è¯·æ±‚å¹¶ç­‰å¾…å“åº”
             yield return request.SendWebRequest();
 
-            // ´¦ÀíÏìÓ¦
+            // å¤„ç†å“åº”
             if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
             {
                 Debug.LogError("Error: " + request.error);

@@ -83110,6 +83110,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   scenePanel: {fileID: 974251924}
   startExperimentButton: {fileID: 2093046903}
+  consoleController: {fileID: 1947399939}
+  workbenchFont: {fileID: 12800000, guid: ff9222c4d5563524e824abc849d77ee9, type: 3}
   gameObjectsToShow:
   - {fileID: 441902886}
   - {fileID: 478583235}
