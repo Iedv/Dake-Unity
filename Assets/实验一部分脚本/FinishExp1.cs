@@ -5,51 +5,77 @@ using System.Collections;
 
 public class FinishExp1 : MonoBehaviour
 {
-    public InputField answerInputField; // ÎÄ±¾ÊäÈë¿ò£¬ÓÃÓÚÌá½»´ğ°¸
-    public Button submitButton; // Ìá½»°´Å¥
-    public GameObject feedbackPanel; // Ìá½»·´À¡Panel
-    public Text feedbackText; // ·´À¡PanelÉÏµÄÎÄ±¾¿ò
+    public event System.Action<bool> AnswerEvaluated;
+    public InputField answerInputField; // æ–‡æœ¬è¾“å…¥æ¡†ï¼Œç”¨äºæäº¤ç­”æ¡ˆ
+    public Button submitButton; // æäº¤æŒ‰é’®
+    public GameObject feedbackPanel; // æäº¤åé¦ˆPanel
+    public Text feedbackText; // åé¦ˆPanelä¸Šçš„æ–‡æœ¬æ¡†
 
     private void Start()
     {
-        // °ó¶¨Ìá½»°´Å¥µÄµã»÷ÊÂ¼ş
+        // ç»‘å®šæäº¤æŒ‰é’®çš„ç‚¹å‡»äº‹ä»¶
+        submitButton.onClick.RemoveListener(OnSubmitButtonClicked);
         submitButton.onClick.AddListener(OnSubmitButtonClicked);
 
-        // ³õÊ¼»¯Ê±Òş²Ø·´À¡Panel
+        // åˆå§‹åŒ–æ—¶éšè—åé¦ˆPanel
         feedbackPanel.SetActive(false);
+    }
+
+    public void BindForm(InputField input, Button submit, GameObject panel, Text text)
+    {
+        if (submitButton != null) submitButton.onClick.RemoveListener(OnSubmitButtonClicked);
+        answerInputField = input;
+        submitButton = submit;
+        feedbackPanel = panel;
+        feedbackText = text;
+        submitButton.onClick.RemoveListener(OnSubmitButtonClicked);
+        submitButton.onClick.AddListener(OnSubmitButtonClicked);
+    }
+
+    private void OnDestroy()
+    {
+        if (submitButton != null) submitButton.onClick.RemoveListener(OnSubmitButtonClicked);
     }
 
     private void OnSubmitButtonClicked()
     {
-        // »ñÈ¡ÓÃ»§ÊäÈëµÄ´ğ°¸
-        string userAnswer = answerInputField.text;
+        // è·å–ç”¨æˆ·è¾“å…¥çš„ç­”æ¡ˆ
+        string userAnswer = answerInputField.text.Trim();
+        if (string.IsNullOrEmpty(userAnswer))
+        {
+            feedbackText.text = "è¯·å…ˆå¡«å†™ä½ åˆ¤æ–­çš„ç«¯å£å·ã€‚";
+            feedbackPanel.SetActive(true);
+            return;
+        }
 
-        // Ğ£Ñé´ğ°¸ÊÇ·ñÕıÈ·
+        // æ ¡éªŒç­”æ¡ˆæ˜¯å¦æ­£ç¡®
         if (userAnswer == GlobalState.answerOfLab1)
         {
-            // ´ğ°¸ÕıÈ·
-            feedbackText.text = "»Ø´ğÕıÈ·£¡";
+            // ç­”æ¡ˆæ­£ç¡®
+            feedbackText.text = "å›ç­”æ­£ç¡®ï¼Œå¯åœ¨ä¸Šæ–¹æŸ¥çœ‹è§£æã€‚";
             feedbackPanel.SetActive(true);
 
-            // ·¢ËÍPOSTÇëÇó¼ÇÂ¼ÊµÑé½áÊøÊ±¼ä
+            // å‘é€POSTè¯·æ±‚è®°å½•å®éªŒç»“æŸæ—¶é—´
             StartCoroutine(SendExperimentEndTime());
         }
         else
         {
-            // ´ğ°¸´íÎó
-            feedbackText.text = "»Ø´ğ´íÎó£¬ÔÙÏëÏë°É";
+            // ç­”æ¡ˆé”™è¯¯
+            feedbackText.text = "å›ç­”æœ‰è¯¯ï¼Œå¯å¯¹ç…§ä¸Šæ–¹è§£æå†è¯•ã€‚";
             feedbackPanel.SetActive(true);
             StartCoroutine(SendError());
         }
+        AnswerEvaluated?.Invoke(userAnswer == GlobalState.answerOfLab1);
     }
 
     private IEnumerator SendExperimentEndTime()
     {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"Ä£Äâ¶Ë¿ÚÉ¨Ãè¹¥»÷\",\"timeType\":\"endTime\"}";
+        if (Application.isEditor && string.IsNullOrEmpty(GlobalState.CurrentUsername)) yield break;
+        // æ„é€ JSONæ•°æ®
+        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentType\":\"timing\",\"experimentId\":\"æ¨¡æ‹Ÿç«¯å£æ‰«ææ”»å‡»\",\"timeType\":\"endTime\"}";
         Debug.Log("Sending JSON: " + jsonData);
 
-        // ´´½¨UnityWebRequest¶ÔÏó
+        // åˆ›å»ºUnityWebRequestå¯¹è±¡
         using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/record-experiment-time", "POST"))
         {
             byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
@@ -57,10 +83,10 @@ public class FinishExp1 : MonoBehaviour
             request.downloadHandler = new DownloadHandlerBuffer();
             request.SetRequestHeader("Content-Type", "application/json");
 
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
+            // å‘é€è¯·æ±‚å¹¶ç­‰å¾…å“åº”
             yield return request.SendWebRequest();
 
-            // ´¦ÀíÏìÓ¦
+            // å¤„ç†å“åº”
             if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
             {
                 Debug.LogError("Error: " + request.error);
@@ -76,11 +102,12 @@ public class FinishExp1 : MonoBehaviour
 
     private IEnumerator SendError()
     {
-        // ¹¹ÔìJSONÊı¾İ
-        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentId\":\"Ä£Äâ¶Ë¿ÚÉ¨Ãè¹¥»÷\"}";
+        if (Application.isEditor && string.IsNullOrEmpty(GlobalState.CurrentUsername)) yield break;
+        // æ„é€ JSONæ•°æ®
+        string jsonData = "{\"username\":\"" + GlobalState.CurrentUsername + "\",\"experimentId\":\"æ¨¡æ‹Ÿç«¯å£æ‰«ææ”»å‡»\"}";
         Debug.Log("Sending JSON: " + jsonData);
 
-        // ´´½¨UnityWebRequest¶ÔÏó
+        // åˆ›å»ºUnityWebRequestå¯¹è±¡
         using (UnityWebRequest request = new UnityWebRequest("http://localhost:8081/api/addErrorCount", "POST"))
         {
             byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonData);
@@ -88,10 +115,10 @@ public class FinishExp1 : MonoBehaviour
             request.downloadHandler = new DownloadHandlerBuffer();
             request.SetRequestHeader("Content-Type", "application/json");
 
-            // ·¢ËÍÇëÇó²¢µÈ´ıÏìÓ¦
+            // å‘é€è¯·æ±‚å¹¶ç­‰å¾…å“åº”
             yield return request.SendWebRequest();
 
-            // ´¦ÀíÏìÓ¦
+            // å¤„ç†å“åº”
             if (request.result == UnityWebRequest.Result.ConnectionError || request.result == UnityWebRequest.Result.ProtocolError)
             {
                 Debug.LogError("Error: " + request.error);
